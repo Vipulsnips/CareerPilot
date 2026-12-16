@@ -5,7 +5,9 @@ load_dotenv()
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 
+from app.core.database import engine
 from app.exceptions import GeminiServiceError, LLMResponseValidationError
 from app.routers.resume import router as resume_router
 from app.routers.interview import router as interview_router
@@ -15,6 +17,12 @@ from app.routers.rag import router as rag_router
 
 app = FastAPI()
 
+
+@app.get("/health/db")
+def health_db():
+    with engine.connect() as conn:
+        conn.execute(text("SELECT 1"))
+    return {"database": "ok"}
 
 @app.exception_handler(GeminiServiceError)
 async def gemini_service_error_handler(
