@@ -12,13 +12,16 @@ export default function Home() {
   const [resume, setResume] = useState<Resume | null>(null);
   const [analysis, setAnalysis] = useState<ResumeAnalysis | null>(null);
   const [questions, setQuestions] = useState<InterviewQuestions | null>(null);
+  const [resumeId, setResumeId] = useState<string | null>(null);
 
   const handleUploadSuccess = (
     uploadedResume: Resume,
     uploadedAnalysis: ResumeAnalysis,
+    uploadedResumeId: string,
   ) => {
     setResume(uploadedResume);
     setAnalysis(uploadedAnalysis);
+    setResumeId(uploadedResumeId);
   };
 
   const handleInterviewStart = (generatedQuestions: InterviewQuestions) => {
@@ -66,10 +69,11 @@ export default function Home() {
               <ResumeUpload onUploadSuccess={handleUploadSuccess} />
             )}
 
-            {resume && analysis && !questions && (
+            {resume && analysis && resumeId && !questions && (
               <InterviewConfig
                 resume={resume}
                 analysis={analysis}
+                resumeId={resumeId}
                 onInterviewStart={handleInterviewStart}
               />
             )}

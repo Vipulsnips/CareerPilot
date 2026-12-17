@@ -8,12 +8,14 @@ import { useAuth } from "@clerk/nextjs";
 interface InterviewConfigProps {
   resume: Resume;
   analysis: ResumeAnalysis;
+  resumeId: string;
   onInterviewStart: (questions: InterviewQuestions) => void;
 }
 
 export default function InterviewConfig({
   resume,
   analysis,
+  resumeId,
   onInterviewStart,
 }: InterviewConfigProps) {
   const { getToken } = useAuth();
@@ -42,19 +44,16 @@ export default function InterviewConfig({
         throw new Error("Unable to authenticate user");
       }
       const API_URL = process.env.NEXT_PUBLIC_API_URL;
-      const response = await fetch(`${API_URL}/interview/start`, {
+      const response = await fetch(`${API_URL}/conversations`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          resume,
-          analysis,
-          config: {
-            skills: selectedSkills,
-            question_count: questionCount,
-          },
+          resume_id: resumeId,
+          skills: selectedSkills,
+          question_count: questionCount,
         }),
       });
 
@@ -62,9 +61,10 @@ export default function InterviewConfig({
         throw new Error("Failed to start interview");
       }
 
-      const data: InterviewQuestions = await response.json();
+      const data: { id: string; questions: InterviewQuestions["questions"] } =
+        await response.json();
 
-      onInterviewStart(data);
+      onInterviewStart({ questions: data.questions });
     } catch (error) {
       console.error("Interview start error:", error);
       setError("Unable to start the interview. Please try again.");

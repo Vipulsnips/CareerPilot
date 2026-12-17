@@ -8,6 +8,7 @@ from app.services.rag.vector_store_service import vector_store
 def _build_documents(
     resume: ResumeSchema,
     user_id: str,
+    resume_id: str,
 ) -> list[Document]:
 
     documents: list[Document] = []
@@ -26,6 +27,7 @@ def _build_documents(
                 page_content=content.strip(),
                 metadata={
                     "user_id": user_id,
+                    "resume_id": resume_id,
                     "source": "resume",
                     "section": section,
                     "item": item,
@@ -92,13 +94,13 @@ def _build_documents(
 def index_resume(
     resume: ResumeSchema,
     user_id: str,
+    resume_id: str,
 ) -> None:
-
     vector_store.delete(
         where={
             "$and": [
                 {"user_id": user_id},
-                {"source": "resume"},
+                {"resume_id": resume_id},
             ]
         }
     )
@@ -106,6 +108,7 @@ def index_resume(
     documents = _build_documents(
         resume=resume,
         user_id=user_id,
+        resume_id=resume_id,
     )
 
     chunks = split_documents(documents)

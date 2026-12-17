@@ -5,7 +5,11 @@ import type { Resume, ResumeAnalysis } from "@/types/resume";
 import { useAuth } from "@clerk/nextjs";
 
 interface ResumeUploadProps {
-  onUploadSuccess: (resume: Resume, analysis: ResumeAnalysis) => void;
+  onUploadSuccess: (
+    resume: Resume,
+    analysis: ResumeAnalysis,
+    resumeId: string,
+  ) => void;
 }
 
 export default function ResumeUpload({ onUploadSuccess }: ResumeUploadProps) {
@@ -42,7 +46,7 @@ export default function ResumeUpload({ onUploadSuccess }: ResumeUploadProps) {
 
       const data = await response.json();
 
-      onUploadSuccess(data.resume, data.analysis);
+      onUploadSuccess(data.resume, data.analysis, data.resume_id);
     } catch (error) {
       console.error("Upload error:", error);
       setError("Unable to process your resume. Please try again.");
