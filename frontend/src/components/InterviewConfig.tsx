@@ -9,7 +9,7 @@ interface InterviewConfigProps {
   resume: Resume;
   analysis: ResumeAnalysis;
   resumeId: string;
-  onInterviewStart: (questions: InterviewQuestions) => void;
+  onInterviewStart: (conversationId: string, questions: InterviewQuestions) => void;
 }
 
 export default function InterviewConfig({
@@ -64,7 +64,7 @@ export default function InterviewConfig({
       const data: { id: string; questions: InterviewQuestions["questions"] } =
         await response.json();
 
-      onInterviewStart({ questions: data.questions });
+      onInterviewStart(data.id, { questions: data.questions });
     } catch (error) {
       console.error("Interview start error:", error);
       setError("Unable to start the interview. Please try again.");

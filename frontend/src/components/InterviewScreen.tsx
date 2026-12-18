@@ -19,11 +19,13 @@ interface RagResponse {
 interface InterviewScreenProps {
   resume: Resume;
   questions: InterviewQuestions;
+  conversationId: string;
 }
 
 export default function InterviewScreen({
   resume,
   questions,
+  conversationId,
 }: InterviewScreenProps) {
   const { getToken } = useAuth();
 
@@ -60,18 +62,17 @@ export default function InterviewScreen({
 
       const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
-      const response = await fetch(`${API_URL}/interview/evaluate`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+      const response = await fetch(
+        `${API_URL}/conversations/${conversationId}/questions/${currentIndex}/answer`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ answer }),
         },
-        body: JSON.stringify({
-          resume,
-          question: currentQuestion,
-          answer,
-        }),
-      });
+      );
 
       if (!response.ok) {
         throw new Error("Failed to evaluate answer");

@@ -13,6 +13,7 @@ export default function Home() {
   const [analysis, setAnalysis] = useState<ResumeAnalysis | null>(null);
   const [questions, setQuestions] = useState<InterviewQuestions | null>(null);
   const [resumeId, setResumeId] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(null);
 
   const handleUploadSuccess = (
     uploadedResume: Resume,
@@ -24,7 +25,11 @@ export default function Home() {
     setResumeId(uploadedResumeId);
   };
 
-  const handleInterviewStart = (generatedQuestions: InterviewQuestions) => {
+  const handleInterviewStart = (
+    newConversationId: string,
+    generatedQuestions: InterviewQuestions,
+  ) => {
+    setConversationId(newConversationId);
     setQuestions(generatedQuestions);
   };
 
@@ -78,8 +83,12 @@ export default function Home() {
               />
             )}
 
-            {resume && questions && (
-              <InterviewScreen resume={resume} questions={questions} />
+            {resume && questions && conversationId && (
+              <InterviewScreen
+                resume={resume}
+                questions={questions}
+                conversationId={conversationId}
+              />
             )}
           </div>
         </section>
