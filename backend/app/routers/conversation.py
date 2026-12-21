@@ -18,9 +18,11 @@ from app.services.conversation_repository import (
     load_conversation,
     load_resume_for_conversation,
     save_answer,
+    save_summary,
 )
 from app.services.evaluation_service import answer_evaluation
 from app.services.question_service import generate_questions
+from app.services.summary_service import summarise_interview
 
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -179,6 +181,11 @@ def answer_question_endpoint(
     )
     if row is None:
         raise HTTPException(status_code=404, detail="Conversation not found.")
+    if row["has_summary"]:
+        raise HTTPException(
+            status_code=409,
+            detail="This interview has already been finished.",
+        )
 
     questions = row["questions"]
     if index < 0 or index >= len(questions):
@@ -196,7 +203,7 @@ def answer_question_endpoint(
         answer=answer,
     )
 
-    # 3. Save it. The save only succeeds if the question is still unanswered.
+    # 3. Save it. The save only succeeds if the question is still unanswered and the interview has not been finished.
     saved = save_answer(
         user_id=user_id,
         conversation_id=str(conversation_id),
@@ -207,7 +214,56 @@ def answer_question_endpoint(
     if not saved:
         raise HTTPException(
             status_code=409,
-            detail="This question has already been answered.",
+            detail="This question has already been answered or the interview is finished.",
         )
 
     return evaluation
+
+
+@router.post("/{conversation_id}/end", response_model=SummaryOut)
+def end_interview_endpoint(
+    conversation_id: UUID,
+    auth_state=Depends(require_auth),
+):
+    user_id = auth_state.payload["sub"]
+    cid = str(conversation_id)
+
+    row = load_conversation(user_id=user_id, conversation_id=cid)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+
+    # Finishing again returns the saved summary. No second row is written.
+    if not row["has_summary"]:
+        answered = [
+            {
+                "question": q["question"],
+                "answer": q["answer"],
+                "evaluation": q["evaluation"],
+            }
+            for q in row["questions"]
+            if q["answer"] is not None
+        ]
+        if not answered:
+            raise HTTPException(
+                status_code=400,
+                detail="Answer at least one question before finishing.",
+            )
+
+        # 1. Model call. No transaction is open during this slow call.
+        result = summarise_interview(answered)
+
+        # 2. Save. If a concurrent request saved first, nothing is written,
+        #    and the reload below returns the summary that was saved.
+        save_summary(
+            user_id=user_id,
+            conversation_id=cid,
+            strengths=result.strengths,
+            weaknesses=result.weaknesses,
+        )
+        row = load_conversation(user_id=user_id, conversation_id=cid)
+
+    return SummaryOut(
+        strengths=row["strengths"],
+        weaknesses=row["weaknesses"],
+        updated_at=row["updated_at"],
+    )

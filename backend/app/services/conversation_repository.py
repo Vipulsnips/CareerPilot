@@ -119,7 +119,8 @@ def get_conversation_for_answer(user_id: str, conversation_id: str) -> dict | No
         row = conn.execute(
             text(
                 """
-                SELECT c.questions, r.parsed
+                SELECT c.questions, r.parsed,
+                       EXISTS (SELECT 1 FROM interview_summaries s WHERE s.conversation_id = c.id) AS has_summary
                 FROM conversations c
                 JOIN resumes r ON r.id = c.resume_id
                 WHERE c.id = CAST(:conversation_id AS uuid)
@@ -151,6 +152,7 @@ def save_answer(
                 WHERE id = CAST(:conversation_id AS uuid)
                   AND user_id = :user_id
                   AND (questions -> :index ->> 'answer') IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM interview_summaries s WHERE s.conversation_id = conversations.id)
                 """
             ),
             {
@@ -162,3 +164,34 @@ def save_answer(
             },
         )
     return result.rowcount == 1
+
+
+def save_summary(
+    user_id: str,
+    conversation_id: str,
+    strengths: list[str],
+    weaknesses: list[str],
+) -> bool:
+    with engine.begin() as conn:
+        row = conn.execute(
+            text(
+                """
+                INSERT INTO interview_summaries
+                    (conversation_id, user_id, strengths, weaknesses, updated_at)
+                SELECT c.id, c.user_id, CAST(:strengths AS jsonb),
+                       CAST(:weaknesses AS jsonb), now()
+                FROM conversations c
+                WHERE c.id = CAST(:conversation_id AS uuid)
+                  AND c.user_id = :user_id
+                ON CONFLICT (conversation_id) DO NOTHING
+                RETURNING conversation_id
+                """
+            ),
+            {
+                "conversation_id": conversation_id,
+                "user_id": user_id,
+                "strengths": json.dumps(strengths),
+                "weaknesses": json.dumps(weaknesses),
+            },
+        ).one_or_none()
+    return row is not None

@@ -12,6 +12,12 @@ interface AnswerEvaluation {
   feedback: string;
 }
 
+interface InterviewSummary {
+  strengths: string[];
+  weaknesses: string[];
+  updated_at: string;
+}
+
 interface RagResponse {
   answer: string;
 }
@@ -34,6 +40,9 @@ export default function InterviewScreen({
   const [evaluation, setEvaluation] = useState<AnswerEvaluation | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [finishing, setFinishing] = useState(false);
+  const [summary, setSummary] = useState<InterviewSummary | null>(null);
 
   const [showResumeAssistant, setShowResumeAssistant] = useState(false);
   const [resumeQuestion, setResumeQuestion] = useState("");
@@ -86,6 +95,44 @@ export default function InterviewScreen({
       setError("Unable to evaluate your answer. Please try again.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleFinishInterview = async () => {
+    setFinishing(true);
+    setError(null);
+
+    try {
+      const token = await getToken();
+
+      if (!token) {
+        throw new Error("Unable to authenticate user");
+      }
+
+      const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+      const response = await fetch(
+        `${API_URL}/conversations/${conversationId}/end`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to finish interview");
+      }
+
+      const data: InterviewSummary = await response.json();
+
+      setSummary(data);
+    } catch (error) {
+      console.error("Finish interview error:", error);
+      setError("Unable to finish the interview. Please try again.");
+    } finally {
+      setFinishing(false);
     }
   };
 
@@ -156,40 +203,80 @@ export default function InterviewScreen({
         </div>
 
         <p className="text-sm font-medium text-slate-500">
-          Question {currentIndex + 1} / {questions.questions.length}
+          {summary
+            ? "Finished"
+            : `Question ${currentIndex + 1} / ${questions.questions.length}`}
         </p>
       </div>
 
-      {/* Progress */}
-      <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-100">
-        <div
-          className="h-full rounded-full bg-gradient-to-r from-blue-600 to-violet-600 transition-all"
-          style={{
-            width: `${
-              ((currentIndex + 1) / questions.questions.length) * 100
-            }%`,
-          }}
-        />
-      </div>
+      {/* Summary, shown once the interview is finished */}
+      {summary && (
+        <div className="mt-8 rounded-2xl bg-[#FAFBFF] p-6">
+          <h3 className="text-lg font-bold text-slate-800">
+            Interview summary
+          </h3>
 
-      {/* Question */}
-      <div className="mt-8">
-        <div className="flex gap-2">
-          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-600">
-            {currentQuestion.category}
-          </span>
+          <div className="mt-6">
+            <h4 className="text-sm font-semibold text-slate-700">Strengths</h4>
 
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-            {currentQuestion.difficulty}
-          </span>
+            <ul className="mt-2 space-y-1">
+              {summary.strengths.map((strength, index) => (
+                <li key={index} className="text-sm text-slate-500">
+                  • {strength}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="mt-5">
+            <h4 className="text-sm font-semibold text-slate-700">
+              Areas to improve
+            </h4>
+
+            <ul className="mt-2 space-y-1">
+              {summary.weaknesses.map((weakness, index) => (
+                <li key={index} className="text-sm text-slate-500">
+                  • {weakness}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
+      )}
 
-        <h2 className="mt-5 text-2xl font-bold leading-9 text-slate-800">
-          {currentQuestion.question}
-        </h2>
-      </div>
+      {/* Progress and current question, hidden once finished */}
+      {!summary && (
+        <>
+          <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-blue-600 to-violet-600 transition-all"
+              style={{
+                width: `${
+                  ((currentIndex + 1) / questions.questions.length) * 100
+                }%`,
+              }}
+            />
+          </div>
 
-      {/* Ask Your Resume */}
+          <div className="mt-8">
+            <div className="flex gap-2">
+              <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-600">
+                {currentQuestion.category}
+              </span>
+
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                {currentQuestion.difficulty}
+              </span>
+            </div>
+
+            <h2 className="mt-5 text-2xl font-bold leading-9 text-slate-800">
+              {currentQuestion.question}
+            </h2>
+          </div>
+        </>
+      )}
+
+      {/* Ask Your Resume, always available */}
       <div className="mt-8 rounded-2xl border border-blue-100 bg-blue-50/50">
         <button
           type="button"
@@ -250,8 +337,8 @@ export default function InterviewScreen({
         )}
       </div>
 
-      {/* Answer */}
-      {!evaluation && (
+      {/* Answer, hidden once finished */}
+      {!evaluation && !summary && (
         <>
           <div className="mt-8">
             <label className="text-sm font-semibold text-slate-700">
@@ -278,11 +365,22 @@ export default function InterviewScreen({
           >
             {loading ? "Evaluating Answer..." : "Submit Answer →"}
           </button>
+
+          {currentIndex > 0 && (
+            <button
+              type="button"
+              onClick={handleFinishInterview}
+              disabled={finishing}
+              className="mt-3 w-full rounded-xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {finishing ? "Finishing..." : "Finish Interview"}
+            </button>
+          )}
         </>
       )}
 
-      {/* Evaluation */}
-      {evaluation && (
+      {/* Evaluation, hidden once finished */}
+      {evaluation && !summary && (
         <div className="mt-8">
           <div className="rounded-2xl bg-[#FAFBFF] p-6">
             <div className="flex items-center justify-between">
@@ -330,13 +428,28 @@ export default function InterviewScreen({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleNextQuestion}
-            className="mt-5 w-full rounded-xl bg-[#172033] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-slate-800"
-          >
-            {isLastQuestion ? "Finish Interview" : "Next Question →"}
-          </button>
+          <div className="mt-5 flex gap-3">
+            {!isLastQuestion && (
+              <button
+                type="button"
+                onClick={handleNextQuestion}
+                className="flex-1 rounded-xl bg-[#172033] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+              >
+                Next Question →
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleFinishInterview}
+              disabled={finishing}
+              className="flex-1 rounded-xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {finishing ? "Finishing..." : "Finish Interview"}
+            </button>
+          </div>
+
+          {error && <p className="mt-4 text-sm text-red-500">{error}</p>}
         </div>
       )}
     </div>
